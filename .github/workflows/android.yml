@@ -1,26 +1,46 @@
-name: Android CI
+name: Build Android APK
 
 on:
   push:
     branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
+  workflow_dispatch:
 
 jobs:
   build:
-
     runs-on: ubuntu-latest
 
     steps:
-    - uses: actions/checkout@v4
-    - name: set up JDK 11
-      uses: actions/setup-java@v4
-      with:
-        java-version: '11'
-        distribution: 'temurin'
-        cache: gradle
+      - name: Скачивание репозитория
+        uses: actions/checkout@v4
 
-    - name: Grant execute permission for gradlew
-      run: chmod +x gradlew
-    - name: Build with Gradle
-      run: ./gradlew build
+      - name: Распаковка архива с проектом
+        run: |
+          mkdir -p project_src
+          unzip -q WildberriesClient_Android_Project.zip -d project_src
+
+      - name: Установка Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Настройка Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Поиск корня проекта и сборка Debug APK
+        run: |
+          GRADLE_DIR=$(find project_src -name "gradlew" -o -name "build.gradle" -o -name "build.gradle.kts" | head -n 1 | xargs dirname)
+          echo "Корень проекта найден в: $GRADLE_DIR"
+          cd "$GRADLE_DIR"
+          chmod +x gradlew || true
+          if [ -f "./gradlew" ]; then
+            ./gradlew assembleDebug
+          else
+            gradle assembleDebug
+          fi
+
+      - name: Загрузка готового APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: WildberriesClient-debug-apk
+          path: project_src/**/build/outputs/apk/debug/*.apk
