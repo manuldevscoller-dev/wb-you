@@ -16,20 +16,12 @@ jobs:
       - name: Unpack ZIP archive
         run: |
           find . -maxdepth 3 -name "*.zip" -exec unzip -q -o {} \;
-          echo "=== Extracted structure ==="
-          find . -maxdepth 4 -not -path '*/.*'
 
       - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '21'
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: 'stable'
-          cache: true
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -38,49 +30,34 @@ jobs:
 
       - name: Build Android APK
         run: |
-          # 1. Если это Flutter-проект
-          PUBSPEC=$(find . -name "pubspec.yaml" | head -n 1)
-          if [ -n "$PUBSPEC" ]; then
-            APP_DIR=$(dirname "$PUBSPEC")
-            echo "Detected Flutter project in $APP_DIR"
-            cd "$APP_DIR"
-            flutter pub get
-            flutter build apk --release --split-per-abi
-            exit 0
-          fi
+          set -o pipefail
 
-          # 2. Если есть gradlew
           GRADLEW=$(find . -name "gradlew" | head -n 1)
           if [ -n "$GRADLEW" ]; then
             APP_DIR=$(dirname "$GRADLEW")
-            echo "Detected Gradle project with gradlew in $APP_DIR"
             cd "$APP_DIR"
             chmod +x gradlew
-            ./gradlew assembleDebug --stacktrace
-            exit 0
-          fi
-
-          # 3. Если gradlew удалён из архива, но есть settings.gradle или build.gradle
-          ROOT_GRADLE=$(find . -name "settings.gradle*" | head -n 1)
-          if [ -z "$ROOT_GRADLE" ]; then
-            ROOT_GRADLE=$(find . -name "build.gradle*" | head -n 1)
-          fi
-
-          if [ -n "$ROOT_GRADLE" ]; then
+            CMD="./gradlew assembleDebug"
+          else
+            ROOT_GRADLE=$(find . -name "settings.gradle*" | head -n 1)
+            [ -z "$ROOT_GRADLE" ] && ROOT_GRADLE=$(find . -name "build.gradle*" | head -n 1)
             APP_DIR=$(dirname "$ROOT_GRADLE")
-            echo "Detected Gradle project without gradlew in $APP_DIR"
             cd "$APP_DIR"
-            gradle assembleDebug --stacktrace
-            exit 0
+            CMD="gradle assembleDebug"
           fi
 
-          echo "Error: No valid Android or Flutter project files found!"
-          exit 1
+          if ! $CMD > build.log 2>&1; then
+            echo "=== ОСНОВНАЯ ОШИБКА ==="
+            grep -A 15 "FAILURE: Build failed with an exception" build.log || true
+            echo "=== ПРИЧИНА (Caused by) ==="
+            grep -A 5 "Caused by:" build.log || true
+            echo "=== ОШИБКИ КОМПИЛЯЦИИ (Kotlin/Java) ==="
+            grep -E "e: |error:" build.log | head -n 30 || true
+            exit 1
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: app-apk
-          path: |
-            **/build/outputs/apk/**/*.apk
-            **/build/app/outputs/flutter-apk/*.apk
+          path: "**/build/outputs/apk/**/*.apk"
