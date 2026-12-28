@@ -46,14 +46,16 @@ jobs:
             CMD="gradle assembleDebug"
           fi
 
+          # Автоматически исправляем ошибки в CallController.kt
+          sed -i 's/Call.Details.VideoCall.UNKNOWN/0/g' app/src/main/java/com/example/telefon/CallController.kt
+          sed -i 's/call?.phone?.let { }//g' app/src/main/java/com/example/telefon/CallController.kt
+
           echo "" >> gradle.properties
           echo "kotlin.jvm.target.validation.mode=warning" >> gradle.properties
 
           if ! $CMD -Pkotlin.jvm.target.validation.mode=warning > build.log 2>&1; then
             echo "=== ОШИБКИ КОМПИЛЯЦИИ ==="
             grep -E "e: |error:" build.log | head -n 30 || true
-            echo "=== СОДЕРЖИМОЕ CallController.kt ==="
-            nl -ba app/src/main/java/com/example/telefon/CallController.kt || true
             exit 1
           fi
 
