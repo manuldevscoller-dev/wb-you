@@ -46,15 +46,14 @@ jobs:
             CMD="gradle assembleDebug"
           fi
 
-          # Отключаем падение сборки из-за несовпадения JVM target (1.8 vs 17/21)
           echo "" >> gradle.properties
           echo "kotlin.jvm.target.validation.mode=warning" >> gradle.properties
 
           if ! $CMD -Pkotlin.jvm.target.validation.mode=warning > build.log 2>&1; then
-            echo "=== ОСНОВНАЯ ОШИБКА ==="
-            grep -A 20 "FAILURE: Build failed with an exception" build.log || true
             echo "=== ОШИБКИ КОМПИЛЯЦИИ ==="
             grep -E "e: |error:" build.log | head -n 30 || true
+            echo "=== СОДЕРЖИМОЕ CallController.kt ==="
+            nl -ba app/src/main/java/com/example/telefon/CallController.kt || true
             exit 1
           fi
 
